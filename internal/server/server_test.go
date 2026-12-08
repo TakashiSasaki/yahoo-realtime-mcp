@@ -21,7 +21,7 @@ func TestHealthzAndMCPTool(t *testing.T) {
 				"entry": [{
 					"id": "555",
 					"url": "https://x.com/test/status/555",
-					"displayTextBody": "\tSTART\t愛媛大学\tEND\t",
+					"displayTextBody": "\tSTART\t天気予報\tEND\t",
 					"createdAt": 1796640959
 				}]
 			}
@@ -72,7 +72,7 @@ func TestHealthzAndMCPTool(t *testing.T) {
 
 	callRes, err := session.CallTool(ctx, &mcp.CallToolParams{
 		Name:      "search_realtime_posts",
-		Arguments: map[string]any{"p": "愛媛大学", "results": 5},
+		Arguments: map[string]any{"p": "天気予報", "results": 5},
 	})
 	if err != nil {
 		t.Fatalf("CallTool: %v", err)
@@ -88,7 +88,16 @@ func TestHealthzAndMCPTool(t *testing.T) {
 	if err := json.Unmarshal([]byte(txt.Text), &parsed); err != nil {
 		t.Fatalf("unmarshal tool output: %v", err)
 	}
-	if len(parsed.Posts) != 1 || parsed.Posts[0].Text != "愛媛大学" {
+	if len(parsed.Posts) != 1 || parsed.Posts[0].Text != "天気予報" {
 		t.Fatalf("unexpected parsed output: %+v", parsed)
+	}
+
+	// 3. Empty query should fail tool validation
+	errRes, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name:      "search_realtime_posts",
+		Arguments: map[string]any{"p": "   "},
+	})
+	if err == nil && (errRes == nil || !errRes.IsError) {
+		t.Fatalf("expected error for empty query, got err=%v res=%+v", err, errRes)
 	}
 }
