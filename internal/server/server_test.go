@@ -63,6 +63,16 @@ func TestHealthzAndMCPTool(t *testing.T) {
 		t.Fatalf("GET /healthz status = %d, want 200", resp.StatusCode)
 	}
 
+	// 1b. Check /.well-known/oauth-protected-resource/mcp returns JSON 404
+	oauthResp, err := http.Get(srv.URL + "/.well-known/oauth-protected-resource/mcp")
+	if err != nil {
+		t.Fatalf("GET /.well-known/oauth-protected-resource/mcp: %v", err)
+	}
+	defer oauthResp.Body.Close()
+	if oauthResp.StatusCode != http.StatusNotFound {
+		t.Fatalf("GET /.well-known/oauth-protected-resource/mcp status = %d, want 404", oauthResp.StatusCode)
+	}
+
 	// 2. Connect via MCP StreamableClientTransport
 	ctx := context.Background()
 	mcpClient := mcp.NewClient(&mcp.Implementation{Name: "test-client", Version: "v0.1.0"}, nil)

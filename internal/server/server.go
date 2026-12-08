@@ -3,7 +3,9 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"log"
 	"net/http"
+	"time"
 
 	"github.com/TakashiSasaki/yahoo-realtime-mcp/internal/version"
 	"github.com/TakashiSasaki/yahoo-realtime-mcp/internal/yahoo"
@@ -59,6 +61,7 @@ func NewMCPServer(client *yahoo.Client) *mcp.Server {
 		Description: searchToolDescription,
 		Annotations: readOnlyAnnotations,
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in searchInput) (*mcp.CallToolResult, any, error) {
+		start := time.Now()
 		res, err := client.Search(ctx, yahoo.SearchRequest{
 			Query:         in.P,
 			SortMode:      in.MD,
@@ -70,8 +73,10 @@ func NewMCPServer(client *yahoo.Client) *mcp.Server {
 			Until:         in.Until,
 		})
 		if err != nil {
+			log.Printf("tool=search_realtime_posts status=error duration=%s err=%v", time.Since(start).Round(time.Millisecond), err)
 			return nil, nil, err
 		}
+		log.Printf("tool=search_realtime_posts status=ok returned=%d available=%d duration=%s", res.TotalResultsReturned, res.TotalResultsAvailable, time.Since(start).Round(time.Millisecond))
 		b, err := json.MarshalIndent(res, "", "  ")
 		if err != nil {
 			return nil, nil, err
@@ -89,6 +94,7 @@ func NewMCPServer(client *yahoo.Client) *mcp.Server {
 		Description: detailToolDescription,
 		Annotations: readOnlyAnnotations,
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in detailInput) (*mcp.CallToolResult, any, error) {
+		start := time.Now()
 		res, err := client.GetDetail(ctx, yahoo.DetailRequest{
 			TweetID:       in.TweetID,
 			Results:       in.Results,
@@ -96,8 +102,10 @@ func NewMCPServer(client *yahoo.Client) *mcp.Server {
 			OldestTweetID: in.OldestTweetID,
 		})
 		if err != nil {
+			log.Printf("tool=get_realtime_post_detail status=error tweet_id=%q duration=%s err=%v", in.TweetID, time.Since(start).Round(time.Millisecond), err)
 			return nil, nil, err
 		}
+		log.Printf("tool=get_realtime_post_detail status=ok tweet_id=%q has_post=%t replies=%d duration=%s", res.TweetID, res.Post != nil, len(res.Replies), time.Since(start).Round(time.Millisecond))
 		b, err := json.MarshalIndent(res, "", "  ")
 		if err != nil {
 			return nil, nil, err
@@ -133,6 +141,16 @@ func NewHTTPHandler(client *yahoo.Client) http.Handler {
 			"status":  "ok",
 			"version": version.String(),
 		})
+	})
+	mux.HandleFunc("/.well-known/oauth-protected-resource", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`{"error":"oauth_not_configured"}`))
+	})
+	mux.HandleFunc("/.well-known/oauth-protected-resource/", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`{"error":"oauth_not_configured"}`))
 	})
 	mux.Handle("/mcp", streamable)
 	mux.Handle("/mcp/", streamable)
