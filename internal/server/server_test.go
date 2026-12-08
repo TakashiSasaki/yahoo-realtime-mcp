@@ -83,6 +83,9 @@ func TestHealthzAndMCPTool(t *testing.T) {
 		if !strings.Contains(tool.Description, "Japanese") || !strings.Contains(tool.Description, "recent") {
 			t.Fatalf("tool %q description missing expected scope warnings: %q", tool.Name, tool.Description)
 		}
+		if tool.Annotations == nil || !tool.Annotations.ReadOnlyHint {
+			t.Fatalf("tool %q missing ReadOnlyHint=true annotation: %+v", tool.Name, tool.Annotations)
+		}
 	}
 
 	callRes, err := session.CallTool(ctx, &mcp.CallToolParams{

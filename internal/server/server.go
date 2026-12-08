@@ -44,10 +44,20 @@ func NewMCPServer(client *yahoo.Client) *mcp.Server {
 		Instructions: serverInstructions,
 	})
 
+	falseVal := false
+	trueVal := true
+	readOnlyAnnotations := &mcp.ToolAnnotations{
+		ReadOnlyHint:    true,
+		DestructiveHint: &falseVal,
+		IdempotentHint:  true,
+		OpenWorldHint:   &trueVal,
+	}
+
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "search_realtime_posts",
 		Title:       "Search Recent Japanese X Posts (Yahoo! Realtime Search)",
 		Description: searchToolDescription,
+		Annotations: readOnlyAnnotations,
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in searchInput) (*mcp.CallToolResult, any, error) {
 		res, err := client.Search(ctx, yahoo.SearchRequest{
 			Query:         in.P,
@@ -77,6 +87,7 @@ func NewMCPServer(client *yahoo.Client) *mcp.Server {
 		Name:        "get_realtime_post_detail",
 		Title:       "Get Recent Japanese X Post Detail & Replies (Yahoo! Realtime Search)",
 		Description: detailToolDescription,
+		Annotations: readOnlyAnnotations,
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in detailInput) (*mcp.CallToolResult, any, error) {
 		res, err := client.GetDetail(ctx, yahoo.DetailRequest{
 			TweetID:       in.TweetID,
