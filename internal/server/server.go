@@ -48,7 +48,7 @@ func NewMCPServer(client *yahoo.Client) *mcp.Server {
 		Name:        "search_realtime_posts",
 		Title:       "Search Recent Japanese X Posts (Yahoo! Realtime Search)",
 		Description: searchToolDescription,
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, in searchInput) (*mcp.CallToolResult, *yahoo.SearchResponse, error) {
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in searchInput) (*mcp.CallToolResult, any, error) {
 		res, err := client.Search(ctx, yahoo.SearchRequest{
 			Query:         in.P,
 			SortMode:      in.MD,
@@ -70,14 +70,14 @@ func NewMCPServer(client *yahoo.Client) *mcp.Server {
 			Content: []mcp.Content{
 				&mcp.TextContent{Text: string(b)},
 			},
-		}, res, nil
+		}, nil, nil
 	})
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "get_realtime_post_detail",
 		Title:       "Get Recent Japanese X Post Detail & Replies (Yahoo! Realtime Search)",
 		Description: detailToolDescription,
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, in detailInput) (*mcp.CallToolResult, *yahoo.DetailResponse, error) {
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in detailInput) (*mcp.CallToolResult, any, error) {
 		res, err := client.GetDetail(ctx, yahoo.DetailRequest{
 			TweetID:       in.TweetID,
 			Results:       in.Results,
@@ -95,7 +95,7 @@ func NewMCPServer(client *yahoo.Client) *mcp.Server {
 			Content: []mcp.Content{
 				&mcp.TextContent{Text: string(b)},
 			},
-		}, res, nil
+		}, nil, nil
 	})
 
 	return s
