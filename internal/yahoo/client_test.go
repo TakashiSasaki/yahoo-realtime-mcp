@@ -22,10 +22,18 @@ func TestSearchBuildsParamsAndCleansText(t *testing.T) {
 				"entry": [{
 					"id": "12345",
 					"url": "https://x.com/user/status/12345",
+					"detailUrl": "/realtime/search/tweet/12345?detail=1",
+					"detailQuoteUrl": "/realtime/search/tweet/12345?detail=1&tl=quote",
 					"displayTextBody": "テスト \tSTART\t検索キーワード\tEND\t の投稿",
 					"createdAt": 1796640959,
 					"userId": "999",
 					"userUrl": "https://x.com/user",
+					"name": "テストユーザー",
+					"screenName": "test_user",
+					"hashtags": ["テスト"],
+					"urls": [{"expandedUrl": "https://example.com/article"}],
+					"mediaType": ["image"],
+					"quotedTweet": {"id": "10001"},
 					"replyCount": 1,
 					"rtCount": 2,
 					"qtCount": 3,
@@ -71,6 +79,13 @@ func TestSearchBuildsParamsAndCleansText(t *testing.T) {
 	}
 	if len(res.Posts) != 1 || res.Posts[0].Text != "テスト 検索キーワード の投稿" {
 		t.Fatalf("unexpected posts: %+v", res.Posts)
+	}
+	p := res.Posts[0]
+	if p.Name != "テストユーザー" || p.ScreenName != "test_user" || p.DetailURL != "/realtime/search/tweet/12345?detail=1" {
+		t.Fatalf("missing author/detail metadata: %+v", p)
+	}
+	if len(p.Hashtags) != 1 || p.Hashtags[0] != "テスト" || len(p.URLs) == 0 || len(p.QuotedTweet) == 0 {
+		t.Fatalf("missing incidental metadata: %+v", p)
 	}
 }
 

@@ -38,27 +38,47 @@ type SearchRequest struct {
 	Until         int64  `json:"until,omitempty"`
 }
 
-// Post represents a normalized post returned by Yahoo! Realtime Search.
+// Post represents a normalized post returned by Yahoo! Realtime Search,
+// preserving incidental metadata returned by the upstream API.
 type Post struct {
-	ID         string `json:"id"`
-	URL        string `json:"url"`
-	Text       string `json:"text"`
-	CreatedAt  int64  `json:"created_at"`
-	UserID     string `json:"user_id,omitempty"`
-	UserURL    string `json:"user_url,omitempty"`
-	ReplyCount int    `json:"reply_count"`
-	RTCount    int    `json:"rt_count"`
-	QTCount    int    `json:"qt_count"`
-	LikesCount int    `json:"likes_count"`
+	ID               string            `json:"id"`
+	URL              string            `json:"url"`
+	DetailURL        string            `json:"detail_url,omitempty"`
+	DetailQuoteURL   string            `json:"detail_quote_url,omitempty"`
+	Text             string            `json:"text"`
+	CreatedAt        int64             `json:"created_at"`
+	UserID           string            `json:"user_id,omitempty"`
+	UserURL          string            `json:"user_url,omitempty"`
+	Name             string            `json:"name,omitempty"`
+	ScreenName       string            `json:"screen_name,omitempty"`
+	ProfileImage     string            `json:"profile_image,omitempty"`
+	ReplyCount       int               `json:"reply_count"`
+	RTCount          int               `json:"rt_count"`
+	QTCount          int               `json:"qt_count"`
+	LikesCount       int               `json:"likes_count"`
+	URLs             json.RawMessage   `json:"urls,omitempty"`
+	Hashtags         []string          `json:"hashtags,omitempty"`
+	HashtagURLs      map[string]string `json:"hashtag_urls,omitempty"`
+	Mentions         []string          `json:"mentions,omitempty"`
+	MentionURLs      map[string]string `json:"mention_urls,omitempty"`
+	ReplyMentions    []string          `json:"reply_mentions,omitempty"`
+	ReplyMentionURLs map[string]string `json:"reply_mention_urls,omitempty"`
+	MediaType        []string          `json:"media_type,omitempty"`
+	Media            json.RawMessage   `json:"media,omitempty"`
+	PossiblySensitive bool             `json:"possibly_sensitive,omitempty"`
+	QuotedTweet      json.RawMessage   `json:"quoted_tweet,omitempty"`
+	InReplyTo        json.RawMessage   `json:"in_reply_to,omitempty"`
+	Badge            json.RawMessage   `json:"badge,omitempty"`
 }
 
 // SearchResponse represents the normalized response returned by the MCP tool.
 type SearchResponse struct {
-	Query                 string `json:"query"`
-	TotalResultsAvailable int    `json:"total_results_available"`
-	TotalResultsReturned  int    `json:"total_results_returned"`
-	NextOldestTweetID     string `json:"next_oldest_tweet_id,omitempty"`
-	Posts                 []Post `json:"posts"`
+	Query                 string          `json:"query"`
+	TotalResultsAvailable int             `json:"total_results_available"`
+	TotalResultsReturned  int             `json:"total_results_returned"`
+	NextOldestTweetID     string          `json:"next_oldest_tweet_id,omitempty"`
+	Posts                 []Post          `json:"posts"`
+	MediaTweet            json.RawMessage `json:"media_tweet,omitempty"`
 }
 
 // Client queries Yahoo! Realtime Search.
@@ -86,18 +106,37 @@ type rawAPIResponse struct {
 			TotalResultsReturned  int `json:"totalResultsReturned"`
 		} `json:"head"`
 		Entry []struct {
-			ID              string `json:"id"`
-			URL             string `json:"url"`
-			DisplayTextBody string `json:"displayTextBody"`
-			DisplayText     string `json:"displayText"`
-			CreatedAt       int64  `json:"createdAt"`
-			UserID          string `json:"userId"`
-			UserURL         string `json:"userUrl"`
-			ReplyCount      int    `json:"replyCount"`
-			RTCount         int    `json:"rtCount"`
-			QTCount         int    `json:"qtCount"`
-			LikesCount      int    `json:"likesCount"`
+			ID                string            `json:"id"`
+			URL               string            `json:"url"`
+			DetailURL         string            `json:"detailUrl"`
+			DetailQuoteURL    string            `json:"detailQuoteUrl"`
+			Badge             json.RawMessage   `json:"badge"`
+			DisplayTextBody   string            `json:"displayTextBody"`
+			DisplayText       string            `json:"displayText"`
+			URLs              json.RawMessage   `json:"urls"`
+			Hashtags          []string          `json:"hashtags"`
+			HashtagURLs       map[string]string `json:"hashtagUrls"`
+			Mentions          []string          `json:"mentions"`
+			MentionURLs       map[string]string `json:"mentionUrls"`
+			ReplyMentions     []string          `json:"replyMentions"`
+			ReplyMentionURLs  map[string]string `json:"replyMentionUrls"`
+			CreatedAt         int64             `json:"createdAt"`
+			ReplyCount        int               `json:"replyCount"`
+			RTCount           int               `json:"rtCount"`
+			QTCount           int               `json:"qtCount"`
+			LikesCount        int               `json:"likesCount"`
+			UserID            string            `json:"userId"`
+			UserURL           string            `json:"userUrl"`
+			Name              string            `json:"name"`
+			ScreenName        string            `json:"screenName"`
+			ProfileImage      string            `json:"profileImage"`
+			MediaType         []string          `json:"mediaType"`
+			Media             json.RawMessage   `json:"media"`
+			PossiblySensitive bool              `json:"possiblySensitive"`
+			QuotedTweet       json.RawMessage   `json:"quotedTweet"`
+			InReplyTo         json.RawMessage   `json:"inReplyTo"`
 		} `json:"entry"`
+		MediaTweet json.RawMessage `json:"mediaTweet"`
 	} `json:"timeline"`
 }
 
@@ -209,16 +248,34 @@ func (c *Client) Search(ctx context.Context, req SearchRequest) (*SearchResponse
 		}
 		text = cleanHighlightMarkers(text)
 		posts = append(posts, Post{
-			ID:         e.ID,
-			URL:        e.URL,
-			Text:       text,
-			CreatedAt:  e.CreatedAt,
-			UserID:     e.UserID,
-			UserURL:    e.UserURL,
-			ReplyCount: e.ReplyCount,
-			RTCount:    e.RTCount,
-			QTCount:    e.QTCount,
-			LikesCount: e.LikesCount,
+			ID:                e.ID,
+			URL:               e.URL,
+			DetailURL:         e.DetailURL,
+			DetailQuoteURL:    e.DetailQuoteURL,
+			Text:              text,
+			CreatedAt:         e.CreatedAt,
+			UserID:            e.UserID,
+			UserURL:           e.UserURL,
+			Name:              e.Name,
+			ScreenName:        e.ScreenName,
+			ProfileImage:      e.ProfileImage,
+			ReplyCount:        e.ReplyCount,
+			RTCount:           e.RTCount,
+			QTCount:           e.QTCount,
+			LikesCount:        e.LikesCount,
+			URLs:              nonEmptyRaw(e.URLs),
+			Hashtags:          e.Hashtags,
+			HashtagURLs:       e.HashtagURLs,
+			Mentions:          e.Mentions,
+			MentionURLs:       e.MentionURLs,
+			ReplyMentions:     e.ReplyMentions,
+			ReplyMentionURLs:  e.ReplyMentionURLs,
+			MediaType:         e.MediaType,
+			Media:             nonEmptyRaw(e.Media),
+			PossiblySensitive: e.PossiblySensitive,
+			QuotedTweet:       nonEmptyRaw(e.QuotedTweet),
+			InReplyTo:         nonEmptyRaw(e.InReplyTo),
+			Badge:             nonEmptyRaw(e.Badge),
 		})
 		if e.ID != "" {
 			lastID = e.ID
@@ -231,7 +288,16 @@ func (c *Client) Search(ctx context.Context, req SearchRequest) (*SearchResponse
 		TotalResultsReturned:  raw.Timeline.Head.TotalResultsReturned,
 		NextOldestTweetID:     lastID,
 		Posts:                 posts,
+		MediaTweet:            nonEmptyRaw(raw.Timeline.MediaTweet),
 	}, nil
+}
+
+func nonEmptyRaw(b json.RawMessage) json.RawMessage {
+	s := strings.TrimSpace(string(b))
+	if s == "" || s == "null" || s == "[]" || s == "{}" {
+		return nil
+	}
+	return b
 }
 
 // cleanHighlightMarkers removes Yahoo! Realtime Search's \tSTART\t and \tEND\t highlight markers.
