@@ -63,29 +63,29 @@ type Post struct {
 	RTCount          int               `json:"rt_count"`
 	QTCount          int               `json:"qt_count"`
 	LikesCount       int               `json:"likes_count"`
-	URLs              json.RawMessage `json:"urls,omitempty"`
-	Hashtags          json.RawMessage `json:"hashtags,omitempty"`
-	HashtagURLs       json.RawMessage `json:"hashtag_urls,omitempty"`
-	Mentions          json.RawMessage `json:"mentions,omitempty"`
-	MentionURLs       json.RawMessage `json:"mention_urls,omitempty"`
-	ReplyMentions     json.RawMessage `json:"reply_mentions,omitempty"`
-	ReplyMentionURLs  json.RawMessage `json:"reply_mention_urls,omitempty"`
-	MediaType         json.RawMessage `json:"media_type,omitempty"`
-	Media             json.RawMessage `json:"media,omitempty"`
+	URLs              any             `json:"urls,omitempty"`
+	Hashtags          any             `json:"hashtags,omitempty"`
+	HashtagURLs       any             `json:"hashtag_urls,omitempty"`
+	Mentions          any             `json:"mentions,omitempty"`
+	MentionURLs       any             `json:"mention_urls,omitempty"`
+	ReplyMentions     any             `json:"reply_mentions,omitempty"`
+	ReplyMentionURLs  any             `json:"reply_mention_urls,omitempty"`
+	MediaType         any             `json:"media_type,omitempty"`
+	Media             any             `json:"media,omitempty"`
 	PossiblySensitive bool            `json:"possibly_sensitive,omitempty"`
-	QuotedTweet      json.RawMessage   `json:"quoted_tweet,omitempty"`
-	InReplyTo        json.RawMessage   `json:"in_reply_to,omitempty"`
-	Badge            json.RawMessage   `json:"badge,omitempty"`
+	QuotedTweet       any             `json:"quoted_tweet,omitempty"`
+	InReplyTo         any             `json:"in_reply_to,omitempty"`
+	Badge             any             `json:"badge,omitempty"`
 }
 
 // SearchResponse represents the normalized response returned by the MCP tool.
 type SearchResponse struct {
-	Query                 string          `json:"query"`
-	TotalResultsAvailable int             `json:"total_results_available"`
-	TotalResultsReturned  int             `json:"total_results_returned"`
-	NextOldestTweetID     string          `json:"next_oldest_tweet_id,omitempty"`
-	Posts                 []Post          `json:"posts"`
-	MediaTweet            json.RawMessage `json:"media_tweet,omitempty"`
+	Query                 string `json:"query"`
+	TotalResultsAvailable int    `json:"total_results_available"`
+	TotalResultsReturned  int    `json:"total_results_returned"`
+	NextOldestTweetID     string `json:"next_oldest_tweet_id,omitempty"`
+	Posts                 []Post `json:"posts"`
+	MediaTweet            any    `json:"media_tweet,omitempty"`
 }
 
 // DetailRequest holds parameters for fetching a post detail and its replies.
@@ -251,7 +251,7 @@ func (c *Client) Search(ctx context.Context, req SearchRequest) (*SearchResponse
 		TotalResultsReturned:  raw.Timeline.Head.TotalResultsReturned,
 		NextOldestTweetID:     lastID,
 		Posts:                 posts,
-		MediaTweet:            nonEmptyRaw(raw.Timeline.MediaTweet),
+		MediaTweet:            decodeOptionalJSON(raw.Timeline.MediaTweet),
 	}, nil
 }
 
@@ -445,19 +445,19 @@ func toPost(e rawEntry) Post {
 		RTCount:           e.RTCount,
 		QTCount:           e.QTCount,
 		LikesCount:        e.LikesCount,
-		URLs:              nonEmptyRaw(e.URLs),
-		Hashtags:          nonEmptyRaw(e.Hashtags),
-		HashtagURLs:       nonEmptyRaw(e.HashtagURLs),
-		Mentions:          nonEmptyRaw(e.Mentions),
-		MentionURLs:       nonEmptyRaw(e.MentionURLs),
-		ReplyMentions:     nonEmptyRaw(e.ReplyMentions),
-		ReplyMentionURLs:  nonEmptyRaw(e.ReplyMentionURLs),
-		MediaType:         nonEmptyRaw(e.MediaType),
-		Media:             nonEmptyRaw(e.Media),
+		URLs:              decodeOptionalJSON(e.URLs),
+		Hashtags:          decodeOptionalJSON(e.Hashtags),
+		HashtagURLs:       decodeOptionalJSON(e.HashtagURLs),
+		Mentions:          decodeOptionalJSON(e.Mentions),
+		MentionURLs:       decodeOptionalJSON(e.MentionURLs),
+		ReplyMentions:     decodeOptionalJSON(e.ReplyMentions),
+		ReplyMentionURLs:  decodeOptionalJSON(e.ReplyMentionURLs),
+		MediaType:         decodeOptionalJSON(e.MediaType),
+		Media:             decodeOptionalJSON(e.Media),
 		PossiblySensitive: e.PossiblySensitive,
-		QuotedTweet:       nonEmptyRaw(e.QuotedTweet),
-		InReplyTo:         nonEmptyRaw(e.InReplyTo),
-		Badge:             nonEmptyRaw(e.Badge),
+		QuotedTweet:       decodeOptionalJSON(e.QuotedTweet),
+		InReplyTo:         decodeOptionalJSON(e.InReplyTo),
+		Badge:             decodeOptionalJSON(e.Badge),
 	}
 }
 
@@ -492,12 +492,16 @@ func isDigitsOnly(s string) bool {
 	return true
 }
 
-func nonEmptyRaw(b json.RawMessage) json.RawMessage {
+func decodeOptionalJSON(b json.RawMessage) any {
 	s := strings.TrimSpace(string(b))
 	if s == "" || s == "null" || s == "[]" || s == "{}" {
 		return nil
 	}
-	return b
+	var v any
+	if err := json.Unmarshal(b, &v); err != nil {
+		return nil
+	}
+	return v
 }
 
 // cleanHighlightMarkers removes Yahoo! Realtime Search's \tSTART\t and \tEND\t highlight markers.
