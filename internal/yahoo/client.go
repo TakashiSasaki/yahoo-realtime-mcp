@@ -63,16 +63,16 @@ type Post struct {
 	RTCount          int               `json:"rt_count"`
 	QTCount          int               `json:"qt_count"`
 	LikesCount       int               `json:"likes_count"`
-	URLs             json.RawMessage   `json:"urls,omitempty"`
-	Hashtags         []string          `json:"hashtags,omitempty"`
-	HashtagURLs      map[string]string `json:"hashtag_urls,omitempty"`
-	Mentions         []string          `json:"mentions,omitempty"`
-	MentionURLs      map[string]string `json:"mention_urls,omitempty"`
-	ReplyMentions    []string          `json:"reply_mentions,omitempty"`
-	ReplyMentionURLs map[string]string `json:"reply_mention_urls,omitempty"`
-	MediaType        []string          `json:"media_type,omitempty"`
-	Media            json.RawMessage   `json:"media,omitempty"`
-	PossiblySensitive bool             `json:"possibly_sensitive,omitempty"`
+	URLs              json.RawMessage `json:"urls,omitempty"`
+	Hashtags          json.RawMessage `json:"hashtags,omitempty"`
+	HashtagURLs       json.RawMessage `json:"hashtag_urls,omitempty"`
+	Mentions          json.RawMessage `json:"mentions,omitempty"`
+	MentionURLs       json.RawMessage `json:"mention_urls,omitempty"`
+	ReplyMentions     json.RawMessage `json:"reply_mentions,omitempty"`
+	ReplyMentionURLs  json.RawMessage `json:"reply_mention_urls,omitempty"`
+	MediaType         json.RawMessage `json:"media_type,omitempty"`
+	Media             json.RawMessage `json:"media,omitempty"`
+	PossiblySensitive bool            `json:"possibly_sensitive,omitempty"`
 	QuotedTweet      json.RawMessage   `json:"quoted_tweet,omitempty"`
 	InReplyTo        json.RawMessage   `json:"in_reply_to,omitempty"`
 	Badge            json.RawMessage   `json:"badge,omitempty"`
@@ -136,26 +136,26 @@ type rawEntry struct {
 	Badge             json.RawMessage   `json:"badge"`
 	DisplayTextBody   string            `json:"displayTextBody"`
 	DisplayText       string            `json:"displayText"`
-	URLs              json.RawMessage   `json:"urls"`
-	Hashtags          []string          `json:"hashtags"`
-	HashtagURLs       map[string]string `json:"hashtagUrls"`
-	Mentions          []string          `json:"mentions"`
-	MentionURLs       map[string]string `json:"mentionUrls"`
-	ReplyMentions     []string          `json:"replyMentions"`
-	ReplyMentionURLs  map[string]string `json:"replyMentionUrls"`
-	CreatedAt         int64             `json:"createdAt"`
-	ReplyCount        int               `json:"replyCount"`
-	RTCount           int               `json:"rtCount"`
-	QTCount           int               `json:"qtCount"`
-	LikesCount        int               `json:"likesCount"`
-	UserID            string            `json:"userId"`
-	UserURL           string            `json:"userUrl"`
-	Name              string            `json:"name"`
-	ScreenName        string            `json:"screenName"`
-	ProfileImage      string            `json:"profileImage"`
-	MediaType         []string          `json:"mediaType"`
-	Media             json.RawMessage   `json:"media"`
-	PossiblySensitive bool              `json:"possiblySensitive"`
+	URLs              json.RawMessage `json:"urls"`
+	Hashtags          json.RawMessage `json:"hashtags"`
+	HashtagURLs       json.RawMessage `json:"hashtagUrls"`
+	Mentions          json.RawMessage `json:"mentions"`
+	MentionURLs       json.RawMessage `json:"mentionUrls"`
+	ReplyMentions     json.RawMessage `json:"replyMentions"`
+	ReplyMentionURLs  json.RawMessage `json:"replyMentionUrls"`
+	CreatedAt         int64           `json:"createdAt"`
+	ReplyCount        int             `json:"replyCount"`
+	RTCount           int             `json:"rtCount"`
+	QTCount           int             `json:"qtCount"`
+	LikesCount        int             `json:"likesCount"`
+	UserID            string          `json:"userId"`
+	UserURL           string          `json:"userUrl"`
+	Name              string          `json:"name"`
+	ScreenName        string          `json:"screenName"`
+	ProfileImage      string          `json:"profileImage"`
+	MediaType         json.RawMessage `json:"mediaType"`
+	Media             json.RawMessage `json:"media"`
+	PossiblySensitive bool            `json:"possiblySensitive"`
 	QuotedTweet       json.RawMessage   `json:"quotedTweet"`
 	InReplyTo         json.RawMessage   `json:"inReplyTo"`
 }
@@ -446,13 +446,13 @@ func toPost(e rawEntry) Post {
 		QTCount:           e.QTCount,
 		LikesCount:        e.LikesCount,
 		URLs:              nonEmptyRaw(e.URLs),
-		Hashtags:          e.Hashtags,
-		HashtagURLs:       e.HashtagURLs,
-		Mentions:          e.Mentions,
-		MentionURLs:       e.MentionURLs,
-		ReplyMentions:     e.ReplyMentions,
-		ReplyMentionURLs:  e.ReplyMentionURLs,
-		MediaType:         e.MediaType,
+		Hashtags:          nonEmptyRaw(e.Hashtags),
+		HashtagURLs:       nonEmptyRaw(e.HashtagURLs),
+		Mentions:          nonEmptyRaw(e.Mentions),
+		MentionURLs:       nonEmptyRaw(e.MentionURLs),
+		ReplyMentions:     nonEmptyRaw(e.ReplyMentions),
+		ReplyMentionURLs:  nonEmptyRaw(e.ReplyMentionURLs),
+		MediaType:         nonEmptyRaw(e.MediaType),
 		Media:             nonEmptyRaw(e.Media),
 		PossiblySensitive: e.PossiblySensitive,
 		QuotedTweet:       nonEmptyRaw(e.QuotedTweet),

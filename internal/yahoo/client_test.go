@@ -84,7 +84,7 @@ func TestSearchBuildsParamsAndCleansText(t *testing.T) {
 	if p.Name != "テストユーザー" || p.ScreenName != "test_user" || p.DetailURL != "/realtime/search/tweet/12345?detail=1" {
 		t.Fatalf("missing author/detail metadata: %+v", p)
 	}
-	if len(p.Hashtags) != 1 || p.Hashtags[0] != "テスト" || len(p.URLs) == 0 || len(p.QuotedTweet) == 0 {
+	if len(p.Hashtags) == 0 || !strings.Contains(string(p.Hashtags), "テスト") || len(p.URLs) == 0 || len(p.QuotedTweet) == 0 {
 		t.Fatalf("missing incidental metadata: %+v", p)
 	}
 }
