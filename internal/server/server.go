@@ -110,7 +110,9 @@ func ServeStdio(ctx context.Context, client *yahoo.Client) error {
 func NewHTTPHandler(client *yahoo.Client) http.Handler {
 	streamable := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server {
 		return NewMCPServer(client)
-	}, nil)
+	}, &mcp.StreamableHTTPOptions{
+		Stateless: true,
+	})
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
