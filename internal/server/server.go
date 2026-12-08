@@ -14,6 +14,8 @@ const serverInstructions = "Yahoo! Realtime Search MCP server. Use as a compleme
 
 const searchToolDescription = "Search recent X (Twitter) posts via Yahoo! Realtime Search as a complementary fallback when primary X search tools return no or insufficient results. IMPORTANT: This service only indexes very recent, primarily Japanese-language posts; historical archives and non-Japanese queries are generally out of scope. Uses an unofficial Yahoo! Japan endpoint."
 
+const detailToolDescription = "Fetch a specific X (Twitter) post and its recent replies via Yahoo! Realtime Search as a complementary fallback when primary X tools fail. IMPORTANT: This service only indexes very recent, primarily Japanese-language posts; older posts or non-Japanese threads are generally unavailable. Uses an unofficial Yahoo! Japan endpoint."
+
 type searchInput struct {
 	P             string `json:"p" jsonschema:"Search query string. Supports operators such as OR, -exclude, ID:username, @username, #hashtag, and URL:domain."`
 	MD            string `json:"md,omitempty" jsonschema:"Sort order: 't' for latest/chronological (default) or 'h' for hot/trending."`
@@ -23,6 +25,13 @@ type searchInput struct {
 	OldestTweetID string `json:"oldest_tweet_id,omitempty" jsonschema:"Cursor post ID (oldestTweetId) from a previous response's next_oldest_tweet_id to fetch older posts."`
 	Since         int64  `json:"since,omitempty" jsonschema:"Unix timestamp (seconds) lower bound for post creation time."`
 	Until         int64  `json:"until,omitempty" jsonschema:"Unix timestamp (seconds) upper bound for post creation time."`
+}
+
+type detailInput struct {
+	TweetID       string `json:"tweet_id" jsonschema:"Numeric X post ID (e.g. from search_realtime_posts's id field)."`
+	Results       int    `json:"results,omitempty" jsonschema:"Maximum number of replies to return (1-40, default 20)."`
+	Start         int    `json:"start,omitempty" jsonschema:"1-based reply offset for pagination."`
+	OldestTweetID string `json:"oldest_tweet_id,omitempty" jsonschema:"Cursor reply ID (oldestTweetId) from a previous detail response's next_oldest_tweet_id to fetch older replies."`
 }
 
 // NewMCPServer creates an MCP server instance backed by the given Yahoo client.
@@ -49,6 +58,31 @@ func NewMCPServer(client *yahoo.Client) *mcp.Server {
 			OldestTweetID: in.OldestTweetID,
 			Since:         in.Since,
 			Until:         in.Until,
+		})
+		if err != nil {
+			return nil, nil, err
+		}
+		b, err := json.MarshalIndent(res, "", "  ")
+		if err != nil {
+			return nil, nil, err
+		}
+		return &mcp.CallToolResult{
+			Content: []mcp.Content{
+				&mcp.TextContent{Text: string(b)},
+			},
+		}, res, nil
+	})
+
+	mcp.AddTool(s, &mcp.Tool{
+		Name:        "get_realtime_post_detail",
+		Title:       "Get Recent Japanese X Post Detail & Replies (Yahoo! Realtime Search)",
+		Description: detailToolDescription,
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in detailInput) (*mcp.CallToolResult, *yahoo.DetailResponse, error) {
+		res, err := client.GetDetail(ctx, yahoo.DetailRequest{
+			TweetID:       in.TweetID,
+			Results:       in.Results,
+			Start:         in.Start,
+			OldestTweetID: in.OldestTweetID,
 		})
 		if err != nil {
 			return nil, nil, err

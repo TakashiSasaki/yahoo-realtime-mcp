@@ -47,6 +47,20 @@ This server is intended as a **complementary fallback** for searching X (Twitter
 
 *(Note: Parameters such as `rkf`, `b`, `span`, `interval`, `lang`, and `safe` are known to have no filtering effect on this endpoint and are not exposed.)*
 
+### `get_realtime_post_detail`
+
+**Tool description (exposed to LLM clients in English):**
+> Fetch a specific X (Twitter) post and its recent replies via Yahoo! Realtime Search as a complementary fallback when primary X tools fail. IMPORTANT: This service only indexes very recent, primarily Japanese-language posts; older posts or non-Japanese threads are generally unavailable. Uses an unofficial Yahoo! Japan endpoint.
+
+#### Parameters
+
+| Parameter | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `tweet_id` | `string` | Yes | Numeric X post ID (e.g., from `search_realtime_posts`'s `id` field). |
+| `results` | `integer` | No | Maximum number of replies to return (`1`–`40`, default `20`). |
+| `start` | `integer` | No | 1-based reply offset for pagination. |
+| `oldest_tweet_id` | `string` | No | Cursor reply ID (`oldestTweetId`) for fetching older replies. |
+
 ## Build & Usage
 
 ```bash

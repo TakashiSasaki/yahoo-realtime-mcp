@@ -160,3 +160,143 @@ func TestSearchDefaultsAndDisplayTextFallback(t *testing.T) {
 		t.Fatalf("unexpected fallback post text: %+v", res.Posts)
 	}
 }
+
+func TestGetDetailParsesNextData(t *testing.T) {
+	var gotPath string
+	var gotQuery string
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		gotQuery = r.URL.RawQuery
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = w.Write([]byte(`<!doctype html><html><body><script id="__NEXT_DATA__" type="application/json">{
+			"props": {
+				"pageProps": {
+					"pageData": {
+						"bestTweet": {
+							"id": "1234567890",
+							"url": "https://x.com/example_user/status/1234567890",
+							"displayTextBody": "元の投稿 \tSTART\t天気予報\tEND\t",
+							"createdAt": 1700000000,
+							"name": "テスト投稿者",
+							"screenName": "example_user",
+							"replyCount": 2
+						},
+						"timeline": {
+							"head": {"totalResultsAvailable": 2, "totalResultsReturned": 2},
+							"entry": [
+								{
+									"id": "1234567891",
+									"url": "https://x.com/reply_user_1/status/1234567891",
+									"displayTextBody": "返信その1",
+									"createdAt": 1700000010,
+									"screenName": "reply_user_1"
+								},
+								{
+									"id": "1234567892",
+									"url": "https://x.com/reply_user_2/status/1234567892",
+									"displayTextBody": "返信その2",
+									"createdAt": 1700000020,
+									"screenName": "reply_user_2"
+								}
+							]
+						}
+					}
+				}
+			}
+		}</script></body></html>`))
+	}))
+	defer ts.Close()
+
+	c := &Client{
+		DetailEndpoint: ts.URL + "/realtime/search/tweet/",
+		UserAgent:      "test-agent/1.0",
+		HTTPClient:     ts.Client(),
+	}
+
+	res, err := c.GetDetail(context.Background(), DetailRequest{TweetID: "1234567890"})
+	if err != nil {
+		t.Fatalf("GetDetail() unexpected error: %v", err)
+	}
+	if gotPath != "/realtime/search/tweet/1234567890" || !strings.Contains(gotQuery, "detail=1") {
+		t.Fatalf("unexpected detail request path=%q query=%q", gotPath, gotQuery)
+	}
+	if res.Post == nil || res.Post.ID != "1234567890" || res.Post.Text != "元の投稿 天気予報" {
+		t.Fatalf("unexpected target post: %+v", res.Post)
+	}
+	if res.TotalRepliesAvailable != 2 || res.TotalRepliesReturned != 2 || len(res.Replies) != 2 {
+		t.Fatalf("unexpected replies count: %+v", res)
+	}
+	if res.NextOldestTweetID != "1234567892" {
+		t.Fatalf("NextOldestTweetID = %q, want 1234567892", res.NextOldestTweetID)
+	}
+}
+
+func TestGetDetailPaginationUsesJSONAPI(t *testing.T) {
+	var gotPath string
+	var gotQuery string
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		gotQuery = r.URL.RawQuery
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{
+			"timeline": {
+				"head": {"totalResultsAvailable": 5, "totalResultsReturned": 1},
+				"entry": [{
+					"id": "1234567899",
+					"url": "https://x.com/reply_user_3/status/1234567899",
+					"displayTextBody": "追加の返信",
+					"createdAt": 1700000030
+				}]
+			}
+		}`))
+	}))
+	defer ts.Close()
+
+	c := &Client{
+		DetailAPIEndpoint: ts.URL + "/realtime/api/v1/pagination/tweet/",
+		UserAgent:         "test-agent/1.0",
+		HTTPClient:        ts.Client(),
+	}
+
+	res, err := c.GetDetail(context.Background(), DetailRequest{
+		TweetID:       "1234567890",
+		Results:       10,
+		Start:         3,
+		OldestTweetID: "1234567892",
+	})
+	if err != nil {
+		t.Fatalf("GetDetail() pagination unexpected error: %v", err)
+	}
+	if gotPath != "/realtime/api/v1/pagination/tweet/1234567890" {
+		t.Fatalf("unexpected path %q", gotPath)
+	}
+	for _, want := range []string{"results=10", "start=3", "oldestTweetId=1234567892"} {
+		if !strings.Contains(gotQuery, want) {
+			t.Errorf("query %q missing %q", gotQuery, want)
+		}
+	}
+	if res.Post != nil || len(res.Replies) != 1 || res.Replies[0].Text != "追加の返信" {
+		t.Fatalf("unexpected pagination result: %+v", res)
+	}
+}
+
+func TestGetDetailValidationAndErrors(t *testing.T) {
+	c := NewClient()
+	for _, bad := range []string{"", "   ", "abc123", "123/456"} {
+		if _, err := c.GetDetail(context.Background(), DetailRequest{TweetID: bad}); err == nil {
+			t.Fatalf("expected error for invalid tweet_id %q", bad)
+		}
+	}
+
+	tsNoNextData := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		_, _ = w.Write([]byte(`<html><body>no next data</body></html>`))
+	}))
+	defer tsNoNextData.Close()
+	c.DetailEndpoint = tsNoNextData.URL + "/"
+	c.HTTPClient = tsNoNextData.Client()
+
+	if _, err := c.GetDetail(context.Background(), DetailRequest{TweetID: "1234567890"}); err == nil {
+		t.Fatal("expected error when __NEXT_DATA__ is missing")
+	}
+}

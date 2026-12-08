@@ -1,6 +1,7 @@
 package yahoo
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -15,6 +16,12 @@ import (
 const (
 	// DefaultEndpoint is the internal Yahoo! Realtime Search JSON API endpoint.
 	DefaultEndpoint = "https://search.yahoo.co.jp/realtime/api/v1/pagination"
+
+	// DefaultDetailEndpoint is the Yahoo! Realtime Search post detail HTML endpoint.
+	DefaultDetailEndpoint = "https://search.yahoo.co.jp/realtime/search/tweet/"
+
+	// DefaultDetailAPIEndpoint is the internal Yahoo! Realtime Search post replies JSON endpoint.
+	DefaultDetailAPIEndpoint = "https://search.yahoo.co.jp/realtime/api/v1/pagination/tweet/"
 
 	// DefaultUserAgent mimics a standard desktop browser to avoid upstream rejections.
 	DefaultUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
@@ -81,63 +88,89 @@ type SearchResponse struct {
 	MediaTweet            json.RawMessage `json:"media_tweet,omitempty"`
 }
 
+// DetailRequest holds parameters for fetching a post detail and its replies.
+type DetailRequest struct {
+	TweetID       string `json:"tweet_id"`
+	Results       int    `json:"results,omitempty"`
+	Start         int    `json:"start,omitempty"`
+	OldestTweetID string `json:"oldest_tweet_id,omitempty"`
+}
+
+// DetailResponse represents a target post and its replies from Yahoo! Realtime Search.
+type DetailResponse struct {
+	TweetID               string `json:"tweet_id"`
+	Post                  *Post  `json:"post,omitempty"`
+	TotalRepliesAvailable int    `json:"total_replies_available"`
+	TotalRepliesReturned  int    `json:"total_replies_returned"`
+	NextOldestTweetID     string `json:"next_oldest_tweet_id,omitempty"`
+	Replies               []Post `json:"replies"`
+}
+
 // Client queries Yahoo! Realtime Search.
 type Client struct {
-	Endpoint   string
-	UserAgent  string
-	HTTPClient *http.Client
+	Endpoint          string
+	DetailEndpoint    string
+	DetailAPIEndpoint string
+	UserAgent         string
+	HTTPClient        *http.Client
 }
 
 // NewClient creates a Client with sensible defaults.
 func NewClient() *Client {
 	return &Client{
-		Endpoint:  DefaultEndpoint,
-		UserAgent: DefaultUserAgent,
+		Endpoint:          DefaultEndpoint,
+		DetailEndpoint:    DefaultDetailEndpoint,
+		DetailAPIEndpoint: DefaultDetailAPIEndpoint,
+		UserAgent:         DefaultUserAgent,
 		HTTPClient: &http.Client{
 			Timeout: 15 * time.Second,
 		},
 	}
 }
 
+type rawEntry struct {
+	ID                string            `json:"id"`
+	URL               string            `json:"url"`
+	DetailURL         string            `json:"detailUrl"`
+	DetailQuoteURL    string            `json:"detailQuoteUrl"`
+	Badge             json.RawMessage   `json:"badge"`
+	DisplayTextBody   string            `json:"displayTextBody"`
+	DisplayText       string            `json:"displayText"`
+	URLs              json.RawMessage   `json:"urls"`
+	Hashtags          []string          `json:"hashtags"`
+	HashtagURLs       map[string]string `json:"hashtagUrls"`
+	Mentions          []string          `json:"mentions"`
+	MentionURLs       map[string]string `json:"mentionUrls"`
+	ReplyMentions     []string          `json:"replyMentions"`
+	ReplyMentionURLs  map[string]string `json:"replyMentionUrls"`
+	CreatedAt         int64             `json:"createdAt"`
+	ReplyCount        int               `json:"replyCount"`
+	RTCount           int               `json:"rtCount"`
+	QTCount           int               `json:"qtCount"`
+	LikesCount        int               `json:"likesCount"`
+	UserID            string            `json:"userId"`
+	UserURL           string            `json:"userUrl"`
+	Name              string            `json:"name"`
+	ScreenName        string            `json:"screenName"`
+	ProfileImage      string            `json:"profileImage"`
+	MediaType         []string          `json:"mediaType"`
+	Media             json.RawMessage   `json:"media"`
+	PossiblySensitive bool              `json:"possiblySensitive"`
+	QuotedTweet       json.RawMessage   `json:"quotedTweet"`
+	InReplyTo         json.RawMessage   `json:"inReplyTo"`
+}
+
+type rawTimeline struct {
+	Head struct {
+		TotalResultsAvailable int `json:"totalResultsAvailable"`
+		TotalResultsReturned  int `json:"totalResultsReturned"`
+	} `json:"head"`
+	Entry      []rawEntry      `json:"entry"`
+	MediaTweet json.RawMessage `json:"mediaTweet"`
+}
+
 type rawAPIResponse struct {
-	Timeline struct {
-		Head struct {
-			TotalResultsAvailable int `json:"totalResultsAvailable"`
-			TotalResultsReturned  int `json:"totalResultsReturned"`
-		} `json:"head"`
-		Entry []struct {
-			ID                string            `json:"id"`
-			URL               string            `json:"url"`
-			DetailURL         string            `json:"detailUrl"`
-			DetailQuoteURL    string            `json:"detailQuoteUrl"`
-			Badge             json.RawMessage   `json:"badge"`
-			DisplayTextBody   string            `json:"displayTextBody"`
-			DisplayText       string            `json:"displayText"`
-			URLs              json.RawMessage   `json:"urls"`
-			Hashtags          []string          `json:"hashtags"`
-			HashtagURLs       map[string]string `json:"hashtagUrls"`
-			Mentions          []string          `json:"mentions"`
-			MentionURLs       map[string]string `json:"mentionUrls"`
-			ReplyMentions     []string          `json:"replyMentions"`
-			ReplyMentionURLs  map[string]string `json:"replyMentionUrls"`
-			CreatedAt         int64             `json:"createdAt"`
-			ReplyCount        int               `json:"replyCount"`
-			RTCount           int               `json:"rtCount"`
-			QTCount           int               `json:"qtCount"`
-			LikesCount        int               `json:"likesCount"`
-			UserID            string            `json:"userId"`
-			UserURL           string            `json:"userUrl"`
-			Name              string            `json:"name"`
-			ScreenName        string            `json:"screenName"`
-			ProfileImage      string            `json:"profileImage"`
-			MediaType         []string          `json:"mediaType"`
-			Media             json.RawMessage   `json:"media"`
-			PossiblySensitive bool              `json:"possiblySensitive"`
-			QuotedTweet       json.RawMessage   `json:"quotedTweet"`
-			InReplyTo         json.RawMessage   `json:"inReplyTo"`
-		} `json:"entry"`
-		MediaTweet json.RawMessage `json:"mediaTweet"`
-	} `json:"timeline"`
+	Timeline rawTimeline `json:"timeline"`
 }
 
 // Search queries Yahoo! Realtime Search and returns normalized results.
@@ -200,7 +233,148 @@ func (c *Client) Search(ctx context.Context, req SearchRequest) (*SearchResponse
 
 	u.RawQuery = params.Encode()
 
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	body, err := c.doGet(ctx, u.String(), "application/json")
+	if err != nil {
+		return nil, err
+	}
+
+	var raw rawAPIResponse
+	if err := json.Unmarshal(body, &raw); err != nil {
+		return nil, fmt.Errorf("decode upstream JSON: %w", err)
+	}
+
+	posts, lastID := normalizeEntries(raw.Timeline.Entry)
+
+	return &SearchResponse{
+		Query:                 q,
+		TotalResultsAvailable: raw.Timeline.Head.TotalResultsAvailable,
+		TotalResultsReturned:  raw.Timeline.Head.TotalResultsReturned,
+		NextOldestTweetID:     lastID,
+		Posts:                 posts,
+		MediaTweet:            nonEmptyRaw(raw.Timeline.MediaTweet),
+	}, nil
+}
+
+// GetDetail fetches a target post (via __NEXT_DATA__) and/or its reply timeline.
+func (c *Client) GetDetail(ctx context.Context, req DetailRequest) (*DetailResponse, error) {
+	id := strings.TrimSpace(req.TweetID)
+	if !isDigitsOnly(id) {
+		return nil, fmt.Errorf("parameter 'tweet_id' is required and must be a numeric post ID")
+	}
+
+	results := req.Results
+	if results <= 0 {
+		results = DefaultResults
+	}
+	if results > MaxResults {
+		results = MaxResults
+	}
+
+	// Use JSON pagination endpoint when fetching subsequent reply pages.
+	if req.Start > 0 || strings.TrimSpace(req.OldestTweetID) != "" {
+		base := c.DetailAPIEndpoint
+		if base == "" {
+			base = DefaultDetailAPIEndpoint
+		}
+		if !strings.HasSuffix(base, "/") {
+			base += "/"
+		}
+		u, err := url.Parse(base + id)
+		if err != nil {
+			return nil, fmt.Errorf("invalid detail API endpoint URL: %w", err)
+		}
+		params := u.Query()
+		params.Set("results", strconv.Itoa(results))
+		if req.Start > 0 {
+			params.Set("start", strconv.Itoa(req.Start))
+		}
+		if oid := strings.TrimSpace(req.OldestTweetID); oid != "" {
+			params.Set("oldestTweetId", oid)
+		}
+		u.RawQuery = params.Encode()
+
+		body, err := c.doGet(ctx, u.String(), "application/json")
+		if err != nil {
+			return nil, err
+		}
+		var raw rawAPIResponse
+		if err := json.Unmarshal(body, &raw); err != nil {
+			return nil, fmt.Errorf("decode upstream JSON: %w", err)
+		}
+		replies, lastID := normalizeEntries(raw.Timeline.Entry)
+		return &DetailResponse{
+			TweetID:               id,
+			TotalRepliesAvailable: raw.Timeline.Head.TotalResultsAvailable,
+			TotalRepliesReturned:  raw.Timeline.Head.TotalResultsReturned,
+			NextOldestTweetID:     lastID,
+			Replies:               replies,
+		}, nil
+	}
+
+	// Initial fetch: retrieve HTML detail page and extract __NEXT_DATA__ pageData.
+	base := c.DetailEndpoint
+	if base == "" {
+		base = DefaultDetailEndpoint
+	}
+	if !strings.HasSuffix(base, "/") {
+		base += "/"
+	}
+	u, err := url.Parse(base + id)
+	if err != nil {
+		return nil, fmt.Errorf("invalid detail endpoint URL: %w", err)
+	}
+	params := u.Query()
+	params.Set("detail", "1")
+	u.RawQuery = params.Encode()
+
+	htmlBody, err := c.doGet(ctx, u.String(), "text/html,application/xhtml+xml")
+	if err != nil {
+		return nil, err
+	}
+	nextJSON, err := extractNextDataJSON(htmlBody)
+	if err != nil {
+		return nil, err
+	}
+
+	var nextData struct {
+		Props struct {
+			PageProps struct {
+				PageData struct {
+					BestTweet *rawEntry   `json:"bestTweet"`
+					Timeline  rawTimeline `json:"timeline"`
+				} `json:"pageData"`
+			} `json:"pageProps"`
+		} `json:"props"`
+	}
+	if err := json.Unmarshal(nextJSON, &nextData); err != nil {
+		return nil, fmt.Errorf("decode __NEXT_DATA__ JSON: %w", err)
+	}
+
+	pd := nextData.Props.PageProps.PageData
+	var targetPost *Post
+	if pd.BestTweet != nil && pd.BestTweet.ID != "" {
+		p := toPost(*pd.BestTweet)
+		targetPost = &p
+	}
+
+	entries := pd.Timeline.Entry
+	if len(entries) > results {
+		entries = entries[:results]
+	}
+	replies, lastID := normalizeEntries(entries)
+
+	return &DetailResponse{
+		TweetID:               id,
+		Post:                  targetPost,
+		TotalRepliesAvailable: pd.Timeline.Head.TotalResultsAvailable,
+		TotalRepliesReturned:  len(replies),
+		NextOldestTweetID:     lastID,
+		Replies:               replies,
+	}, nil
+}
+
+func (c *Client) doGet(ctx context.Context, rawURL, accept string) ([]byte, error) {
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
 		return nil, fmt.Errorf("build request: %w", err)
 	}
@@ -209,7 +383,9 @@ func (c *Client) Search(ctx context.Context, req SearchRequest) (*SearchResponse
 		ua = DefaultUserAgent
 	}
 	httpReq.Header.Set("User-Agent", ua)
-	httpReq.Header.Set("Accept", "application/json")
+	if accept != "" {
+		httpReq.Header.Set("Accept", accept)
+	}
 
 	hc := c.HTTPClient
 	if hc == nil {
@@ -221,7 +397,7 @@ func (c *Client) Search(ctx context.Context, req SearchRequest) (*SearchResponse
 	}
 	defer resp.Body.Close()
 
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
 	if err != nil {
 		return nil, fmt.Errorf("read upstream response: %w", err)
 	}
@@ -233,63 +409,87 @@ func (c *Client) Search(ctx context.Context, req SearchRequest) (*SearchResponse
 		}
 		return nil, fmt.Errorf("upstream returned HTTP %d: %s", resp.StatusCode, snippet)
 	}
+	return body, nil
+}
 
-	var raw rawAPIResponse
-	if err := json.Unmarshal(body, &raw); err != nil {
-		return nil, fmt.Errorf("decode upstream JSON: %w", err)
-	}
-
-	posts := make([]Post, 0, len(raw.Timeline.Entry))
+func normalizeEntries(entries []rawEntry) ([]Post, string) {
+	posts := make([]Post, 0, len(entries))
 	var lastID string
-	for _, e := range raw.Timeline.Entry {
-		text := e.DisplayTextBody
-		if text == "" {
-			text = e.DisplayText
-		}
-		text = cleanHighlightMarkers(text)
-		posts = append(posts, Post{
-			ID:                e.ID,
-			URL:               e.URL,
-			DetailURL:         e.DetailURL,
-			DetailQuoteURL:    e.DetailQuoteURL,
-			Text:              text,
-			CreatedAt:         e.CreatedAt,
-			UserID:            e.UserID,
-			UserURL:           e.UserURL,
-			Name:              e.Name,
-			ScreenName:        e.ScreenName,
-			ProfileImage:      e.ProfileImage,
-			ReplyCount:        e.ReplyCount,
-			RTCount:           e.RTCount,
-			QTCount:           e.QTCount,
-			LikesCount:        e.LikesCount,
-			URLs:              nonEmptyRaw(e.URLs),
-			Hashtags:          e.Hashtags,
-			HashtagURLs:       e.HashtagURLs,
-			Mentions:          e.Mentions,
-			MentionURLs:       e.MentionURLs,
-			ReplyMentions:     e.ReplyMentions,
-			ReplyMentionURLs:  e.ReplyMentionURLs,
-			MediaType:         e.MediaType,
-			Media:             nonEmptyRaw(e.Media),
-			PossiblySensitive: e.PossiblySensitive,
-			QuotedTweet:       nonEmptyRaw(e.QuotedTweet),
-			InReplyTo:         nonEmptyRaw(e.InReplyTo),
-			Badge:             nonEmptyRaw(e.Badge),
-		})
+	for _, e := range entries {
+		posts = append(posts, toPost(e))
 		if e.ID != "" {
 			lastID = e.ID
 		}
 	}
+	return posts, lastID
+}
 
-	return &SearchResponse{
-		Query:                 q,
-		TotalResultsAvailable: raw.Timeline.Head.TotalResultsAvailable,
-		TotalResultsReturned:  raw.Timeline.Head.TotalResultsReturned,
-		NextOldestTweetID:     lastID,
-		Posts:                 posts,
-		MediaTweet:            nonEmptyRaw(raw.Timeline.MediaTweet),
-	}, nil
+func toPost(e rawEntry) Post {
+	text := e.DisplayTextBody
+	if text == "" {
+		text = e.DisplayText
+	}
+	return Post{
+		ID:                e.ID,
+		URL:               e.URL,
+		DetailURL:         e.DetailURL,
+		DetailQuoteURL:    e.DetailQuoteURL,
+		Text:              cleanHighlightMarkers(text),
+		CreatedAt:         e.CreatedAt,
+		UserID:            e.UserID,
+		UserURL:           e.UserURL,
+		Name:              e.Name,
+		ScreenName:        e.ScreenName,
+		ProfileImage:      e.ProfileImage,
+		ReplyCount:        e.ReplyCount,
+		RTCount:           e.RTCount,
+		QTCount:           e.QTCount,
+		LikesCount:        e.LikesCount,
+		URLs:              nonEmptyRaw(e.URLs),
+		Hashtags:          e.Hashtags,
+		HashtagURLs:       e.HashtagURLs,
+		Mentions:          e.Mentions,
+		MentionURLs:       e.MentionURLs,
+		ReplyMentions:     e.ReplyMentions,
+		ReplyMentionURLs:  e.ReplyMentionURLs,
+		MediaType:         e.MediaType,
+		Media:             nonEmptyRaw(e.Media),
+		PossiblySensitive: e.PossiblySensitive,
+		QuotedTweet:       nonEmptyRaw(e.QuotedTweet),
+		InReplyTo:         nonEmptyRaw(e.InReplyTo),
+		Badge:             nonEmptyRaw(e.Badge),
+	}
+}
+
+func extractNextDataJSON(html []byte) ([]byte, error) {
+	marker := []byte(`id="__NEXT_DATA__"`)
+	idx := bytes.Index(html, marker)
+	if idx < 0 {
+		return nil, fmt.Errorf("detail page did not contain __NEXT_DATA__")
+	}
+	rest := html[idx+len(marker):]
+	gt := bytes.IndexByte(rest, '>')
+	if gt < 0 {
+		return nil, fmt.Errorf("malformed __NEXT_DATA__ script tag")
+	}
+	rest = rest[gt+1:]
+	end := bytes.Index(rest, []byte("</script>"))
+	if end < 0 {
+		return nil, fmt.Errorf("unterminated __NEXT_DATA__ script tag")
+	}
+	return bytes.TrimSpace(rest[:end]), nil
+}
+
+func isDigitsOnly(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 func nonEmptyRaw(b json.RawMessage) json.RawMessage {

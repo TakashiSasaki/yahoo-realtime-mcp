@@ -14,6 +14,18 @@ import (
 
 func TestHealthzAndMCPTool(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/realtime/search/tweet/") {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = w.Write([]byte(`<html><body><script id="__NEXT_DATA__" type="application/json">{
+				"props": {"pageProps": {"pageData": {
+					"bestTweet": {"id": "555", "url": "https://x.com/test/status/555", "displayTextBody": "元投稿", "createdAt": 1796640959},
+					"timeline": {"head": {"totalResultsAvailable": 1, "totalResultsReturned": 1}, "entry": [
+						{"id": "556", "url": "https://x.com/reply/status/556", "displayTextBody": "返信投稿", "createdAt": 1796640960}
+					]}
+				}}}
+			}</script></body></html>`))
+			return
+		}
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{
 			"timeline": {
@@ -30,9 +42,11 @@ func TestHealthzAndMCPTool(t *testing.T) {
 	defer upstream.Close()
 
 	client := &yahoo.Client{
-		Endpoint:   upstream.URL,
-		UserAgent:  "test",
-		HTTPClient: upstream.Client(),
+		Endpoint:          upstream.URL + "/realtime/api/v1/pagination",
+		DetailEndpoint:    upstream.URL + "/realtime/search/tweet/",
+		DetailAPIEndpoint: upstream.URL + "/realtime/api/v1/pagination/tweet/",
+		UserAgent:         "test",
+		HTTPClient:        upstream.Client(),
 	}
 
 	handler := NewHTTPHandler(client)
@@ -62,12 +76,13 @@ func TestHealthzAndMCPTool(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListTools: %v", err)
 	}
-	if len(toolsRes.Tools) != 1 || toolsRes.Tools[0].Name != "search_realtime_posts" {
-		t.Fatalf("unexpected tools: %+v", toolsRes.Tools)
+	if len(toolsRes.Tools) != 2 {
+		t.Fatalf("expected 2 tools, got %d: %+v", len(toolsRes.Tools), toolsRes.Tools)
 	}
-	desc := toolsRes.Tools[0].Description
-	if !strings.Contains(desc, "Japanese") || !strings.Contains(desc, "recent") {
-		t.Fatalf("tool description missing expected scope warnings: %q", desc)
+	for _, tool := range toolsRes.Tools {
+		if !strings.Contains(tool.Description, "Japanese") || !strings.Contains(tool.Description, "recent") {
+			t.Fatalf("tool %q description missing expected scope warnings: %q", tool.Name, tool.Description)
+		}
 	}
 
 	callRes, err := session.CallTool(ctx, &mcp.CallToolParams{
@@ -99,5 +114,34 @@ func TestHealthzAndMCPTool(t *testing.T) {
 	})
 	if err == nil && (errRes == nil || !errRes.IsError) {
 		t.Fatalf("expected error for empty query, got err=%v res=%+v", err, errRes)
+	}
+
+	// 4. Call get_realtime_post_detail
+	detailCallRes, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name:      "get_realtime_post_detail",
+		Arguments: map[string]any{"tweet_id": "555"},
+	})
+	if err != nil {
+		t.Fatalf("CallTool get_realtime_post_detail: %v", err)
+	}
+	detailTxt, ok := detailCallRes.Content[0].(*mcp.TextContent)
+	if !ok {
+		t.Fatalf("unexpected detail content type: %T", detailCallRes.Content[0])
+	}
+	var parsedDetail yahoo.DetailResponse
+	if err := json.Unmarshal([]byte(detailTxt.Text), &parsedDetail); err != nil {
+		t.Fatalf("unmarshal detail output: %v", err)
+	}
+	if parsedDetail.Post == nil || parsedDetail.Post.Text != "元投稿" || len(parsedDetail.Replies) != 1 || parsedDetail.Replies[0].Text != "返信投稿" {
+		t.Fatalf("unexpected detail output: %+v", parsedDetail)
+	}
+
+	// 5. Invalid tweet_id should fail validation
+	badDetailRes, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name:      "get_realtime_post_detail",
+		Arguments: map[string]any{"tweet_id": "invalid-id"},
+	})
+	if err == nil && (badDetailRes == nil || !badDetailRes.IsError) {
+		t.Fatalf("expected error for invalid tweet_id, got err=%v res=%+v", err, badDetailRes)
 	}
 }
