@@ -2,6 +2,7 @@ package yahoo
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -59,6 +60,7 @@ func TestSearchBuildsParamsAndCleansText(t *testing.T) {
 		OldestTweetID: "12340",
 		Since:         1700000000,
 		Until:         1700001000,
+		IncludeRawUI:  true,
 	})
 	if err != nil {
 		t.Fatalf("Search() unexpected error: %v", err)
@@ -298,5 +300,52 @@ func TestGetDetailValidationAndErrors(t *testing.T) {
 
 	if _, err := c.GetDetail(context.Background(), DetailRequest{TweetID: "1234567890"}); err == nil {
 		t.Fatal("expected error when __NEXT_DATA__ is missing")
+	}
+}
+
+func TestSearchSanitizesUIAndTrackingByDefault(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{
+			"timeline": {
+				"head": {"totalResultsAvailable": 1, "totalResultsReturned": 1},
+				"entry": [{
+					"id": "20001",
+					"url": "https://x.com/alice/status/20001?utm_source=yjrealtime&utm_medium=search",
+					"detailUrl": "/realtime/search/tweet/20001?detail=1",
+					"displayTextBody": "テスト投稿",
+					"createdAt": 1700000000,
+					"userUrl": "https://x.com/alice?utm_source=yjrealtime&utm_medium=search",
+					"profileImage": "https://pbs.twimg.com/profile_images/1.jpg",
+					"badge": "blue",
+					"mentionUrls": {"bob": "https://x.com/bob?utm_source=yjrealtime&utm_medium=search"},
+					"media": [{"item": {"mediaUrl": "https://pbs.twimg.com/media/1.jpg", "thumbnailImageUrl": "https://rts-pctr.c.yimg.jp/t.jpg", "metaImageUrl": "https://rts-pctr.c.yimg.jp/m.jpg"}}],
+					"quotedTweet": {"id": "20002", "detailUrl": "/realtime/search/tweet/20002", "profileImage": "https://pbs.twimg.com/2.jpg", "badge": "gold", "userUrl": "https://x.com/bob?utm_source=yjrealtime"}
+				}]
+			}
+		}`))
+	}))
+	defer ts.Close()
+
+	c := NewClient()
+	c.Endpoint = ts.URL
+	c.HTTPClient = ts.Client()
+
+	res, err := c.Search(context.Background(), SearchRequest{Query: "テスト"})
+	if err != nil {
+		t.Fatalf("Search() error: %v", err)
+	}
+	b, err := json.Marshal(res)
+	if err != nil {
+		t.Fatalf("json.Marshal: %v", err)
+	}
+	s := string(b)
+	for _, forbidden := range []string{"detail_url", "detailUrl", "profile_image", "profileImage", "badge", "thumbnailImageUrl", "metaImageUrl", "utm_source", "utm_medium"} {
+		if strings.Contains(s, forbidden) {
+			t.Fatalf("expected %q to be stripped by default, got: %s", forbidden, s)
+		}
+	}
+	if !strings.Contains(s, `"https://x.com/alice/status/20001"`) || !strings.Contains(s, `"https://x.com/bob"`) {
+		t.Fatalf("expected clean URLs to be preserved, got: %s", s)
 	}
 }

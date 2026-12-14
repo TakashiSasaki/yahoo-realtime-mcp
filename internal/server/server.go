@@ -27,6 +27,7 @@ type searchInput struct {
 	OldestTweetID string `json:"oldest_tweet_id,omitempty" jsonschema:"Cursor post ID (oldestTweetId) from a previous response's next_oldest_tweet_id to fetch older posts."`
 	Since         int64  `json:"since,omitempty" jsonschema:"Unix timestamp (seconds) lower bound for post creation time."`
 	Until         int64  `json:"until,omitempty" jsonschema:"Unix timestamp (seconds) upper bound for post creation time."`
+	IncludeRawUI  bool   `json:"include_raw_ui,omitempty" jsonschema:"Opt-in: include Yahoo! internal UI/avatar/tracking fields (detail_url, profile_image, badge, thumbnailImageUrl, metaImageUrl, utm_* params). Defaults to false."`
 }
 
 type detailInput struct {
@@ -34,6 +35,7 @@ type detailInput struct {
 	Results       int    `json:"results,omitempty" jsonschema:"Maximum number of replies to return (1-40, default 20)."`
 	Start         int    `json:"start,omitempty" jsonschema:"1-based reply offset for pagination."`
 	OldestTweetID string `json:"oldest_tweet_id,omitempty" jsonschema:"Cursor reply ID (oldestTweetId) from a previous detail response's next_oldest_tweet_id to fetch older replies."`
+	IncludeRawUI  bool   `json:"include_raw_ui,omitempty" jsonschema:"Opt-in: include Yahoo! internal UI/avatar/tracking fields. Defaults to false."`
 }
 
 // NewMCPServer creates an MCP server instance backed by the given Yahoo client.
@@ -71,6 +73,7 @@ func NewMCPServer(client *yahoo.Client) *mcp.Server {
 			OldestTweetID: in.OldestTweetID,
 			Since:         in.Since,
 			Until:         in.Until,
+			IncludeRawUI:  in.IncludeRawUI,
 		})
 		if err != nil {
 			log.Printf("tool=search_realtime_posts status=error duration=%s err=%v", time.Since(start).Round(time.Millisecond), err)
@@ -100,6 +103,7 @@ func NewMCPServer(client *yahoo.Client) *mcp.Server {
 			Results:       in.Results,
 			Start:         in.Start,
 			OldestTweetID: in.OldestTweetID,
+			IncludeRawUI:  in.IncludeRawUI,
 		})
 		if err != nil {
 			log.Printf("tool=get_realtime_post_detail status=error tweet_id=%q duration=%s err=%v", in.TweetID, time.Since(start).Round(time.Millisecond), err)

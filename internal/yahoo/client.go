@@ -43,39 +43,40 @@ type SearchRequest struct {
 	OldestTweetID string `json:"oldest_tweet_id,omitempty"`
 	Since         int64  `json:"since,omitempty"`
 	Until         int64  `json:"until,omitempty"`
+	IncludeRawUI  bool   `json:"include_raw_ui,omitempty"`
 }
 
 // Post represents a normalized post returned by Yahoo! Realtime Search,
 // preserving incidental metadata returned by the upstream API.
 type Post struct {
-	ID               string            `json:"id"`
-	URL              string            `json:"url"`
-	DetailURL        string            `json:"detail_url,omitempty"`
-	DetailQuoteURL   string            `json:"detail_quote_url,omitempty"`
-	Text             string            `json:"text"`
-	CreatedAt        int64             `json:"created_at"`
-	UserID           string            `json:"user_id,omitempty"`
-	UserURL          string            `json:"user_url,omitempty"`
-	Name             string            `json:"name,omitempty"`
-	ScreenName       string            `json:"screen_name,omitempty"`
-	ProfileImage     string            `json:"profile_image,omitempty"`
-	ReplyCount       int               `json:"reply_count"`
-	RTCount          int               `json:"rt_count"`
-	QTCount          int               `json:"qt_count"`
-	LikesCount       int               `json:"likes_count"`
-	URLs              any             `json:"urls,omitempty"`
-	Hashtags          any             `json:"hashtags,omitempty"`
-	HashtagURLs       any             `json:"hashtag_urls,omitempty"`
-	Mentions          any             `json:"mentions,omitempty"`
-	MentionURLs       any             `json:"mention_urls,omitempty"`
-	ReplyMentions     any             `json:"reply_mentions,omitempty"`
-	ReplyMentionURLs  any             `json:"reply_mention_urls,omitempty"`
-	MediaType         any             `json:"media_type,omitempty"`
-	Media             any             `json:"media,omitempty"`
-	PossiblySensitive bool            `json:"possibly_sensitive,omitempty"`
-	QuotedTweet       any             `json:"quoted_tweet,omitempty"`
-	InReplyTo         any             `json:"in_reply_to,omitempty"`
-	Badge             any             `json:"badge,omitempty"`
+	ID                string `json:"id"`
+	URL               string `json:"url"`
+	DetailURL         string `json:"detail_url,omitempty"`
+	DetailQuoteURL    string `json:"detail_quote_url,omitempty"`
+	Text              string `json:"text"`
+	CreatedAt         int64  `json:"created_at"`
+	UserID            string `json:"user_id,omitempty"`
+	UserURL           string `json:"user_url,omitempty"`
+	Name              string `json:"name,omitempty"`
+	ScreenName        string `json:"screen_name,omitempty"`
+	ProfileImage      string `json:"profile_image,omitempty"`
+	ReplyCount        int    `json:"reply_count"`
+	RTCount           int    `json:"rt_count"`
+	QTCount           int    `json:"qt_count"`
+	LikesCount        int    `json:"likes_count"`
+	URLs              any    `json:"urls,omitempty"`
+	Hashtags          any    `json:"hashtags,omitempty"`
+	HashtagURLs       any    `json:"hashtag_urls,omitempty"`
+	Mentions          any    `json:"mentions,omitempty"`
+	MentionURLs       any    `json:"mention_urls,omitempty"`
+	ReplyMentions     any    `json:"reply_mentions,omitempty"`
+	ReplyMentionURLs  any    `json:"reply_mention_urls,omitempty"`
+	MediaType         any    `json:"media_type,omitempty"`
+	Media             any    `json:"media,omitempty"`
+	PossiblySensitive bool   `json:"possibly_sensitive,omitempty"`
+	QuotedTweet       any    `json:"quoted_tweet,omitempty"`
+	InReplyTo         any    `json:"in_reply_to,omitempty"`
+	Badge             any    `json:"badge,omitempty"`
 }
 
 // SearchResponse represents the normalized response returned by the MCP tool.
@@ -94,6 +95,7 @@ type DetailRequest struct {
 	Results       int    `json:"results,omitempty"`
 	Start         int    `json:"start,omitempty"`
 	OldestTweetID string `json:"oldest_tweet_id,omitempty"`
+	IncludeRawUI  bool   `json:"include_raw_ui,omitempty"`
 }
 
 // DetailResponse represents a target post and its replies from Yahoo! Realtime Search.
@@ -129,13 +131,13 @@ func NewClient() *Client {
 }
 
 type rawEntry struct {
-	ID                string            `json:"id"`
-	URL               string            `json:"url"`
-	DetailURL         string            `json:"detailUrl"`
-	DetailQuoteURL    string            `json:"detailQuoteUrl"`
-	Badge             json.RawMessage   `json:"badge"`
-	DisplayTextBody   string            `json:"displayTextBody"`
-	DisplayText       string            `json:"displayText"`
+	ID                string          `json:"id"`
+	URL               string          `json:"url"`
+	DetailURL         string          `json:"detailUrl"`
+	DetailQuoteURL    string          `json:"detailQuoteUrl"`
+	Badge             json.RawMessage `json:"badge"`
+	DisplayTextBody   string          `json:"displayTextBody"`
+	DisplayText       string          `json:"displayText"`
 	URLs              json.RawMessage `json:"urls"`
 	Hashtags          json.RawMessage `json:"hashtags"`
 	HashtagURLs       json.RawMessage `json:"hashtagUrls"`
@@ -156,8 +158,8 @@ type rawEntry struct {
 	MediaType         json.RawMessage `json:"mediaType"`
 	Media             json.RawMessage `json:"media"`
 	PossiblySensitive bool            `json:"possiblySensitive"`
-	QuotedTweet       json.RawMessage   `json:"quotedTweet"`
-	InReplyTo         json.RawMessage   `json:"inReplyTo"`
+	QuotedTweet       json.RawMessage `json:"quotedTweet"`
+	InReplyTo         json.RawMessage `json:"inReplyTo"`
 }
 
 type rawTimeline struct {
@@ -243,7 +245,11 @@ func (c *Client) Search(ctx context.Context, req SearchRequest) (*SearchResponse
 		return nil, fmt.Errorf("decode upstream JSON: %w", err)
 	}
 
-	posts, lastID := normalizeEntries(raw.Timeline.Entry)
+	posts, lastID := normalizeEntries(raw.Timeline.Entry, req.IncludeRawUI)
+	mediaTweet := decodeOptionalJSON(raw.Timeline.MediaTweet)
+	if !req.IncludeRawUI {
+		mediaTweet = sanitizeNestedValue(mediaTweet)
+	}
 
 	return &SearchResponse{
 		Query:                 q,
@@ -251,7 +257,7 @@ func (c *Client) Search(ctx context.Context, req SearchRequest) (*SearchResponse
 		TotalResultsReturned:  raw.Timeline.Head.TotalResultsReturned,
 		NextOldestTweetID:     lastID,
 		Posts:                 posts,
-		MediaTweet:            decodeOptionalJSON(raw.Timeline.MediaTweet),
+		MediaTweet:            mediaTweet,
 	}, nil
 }
 
@@ -301,7 +307,7 @@ func (c *Client) GetDetail(ctx context.Context, req DetailRequest) (*DetailRespo
 		if err := json.Unmarshal(body, &raw); err != nil {
 			return nil, fmt.Errorf("decode upstream JSON: %w", err)
 		}
-		replies, lastID := normalizeEntries(raw.Timeline.Entry)
+		replies, lastID := normalizeEntries(raw.Timeline.Entry, req.IncludeRawUI)
 		return &DetailResponse{
 			TweetID:               id,
 			TotalRepliesAvailable: raw.Timeline.Head.TotalResultsAvailable,
@@ -353,7 +359,7 @@ func (c *Client) GetDetail(ctx context.Context, req DetailRequest) (*DetailRespo
 	pd := nextData.Props.PageProps.PageData
 	var targetPost *Post
 	if pd.BestTweet != nil && pd.BestTweet.ID != "" {
-		p := toPost(*pd.BestTweet)
+		p := toPost(*pd.BestTweet, req.IncludeRawUI)
 		targetPost = &p
 	}
 
@@ -361,7 +367,7 @@ func (c *Client) GetDetail(ctx context.Context, req DetailRequest) (*DetailRespo
 	if len(entries) > results {
 		entries = entries[:results]
 	}
-	replies, lastID := normalizeEntries(entries)
+	replies, lastID := normalizeEntries(entries, req.IncludeRawUI)
 
 	return &DetailResponse{
 		TweetID:               id,
@@ -412,11 +418,11 @@ func (c *Client) doGet(ctx context.Context, rawURL, accept string) ([]byte, erro
 	return body, nil
 }
 
-func normalizeEntries(entries []rawEntry) ([]Post, string) {
+func normalizeEntries(entries []rawEntry, includeRawUI bool) ([]Post, string) {
 	posts := make([]Post, 0, len(entries))
 	var lastID string
 	for _, e := range entries {
-		posts = append(posts, toPost(e))
+		posts = append(posts, toPost(e, includeRawUI))
 		if e.ID != "" {
 			lastID = e.ID
 		}
@@ -424,12 +430,12 @@ func normalizeEntries(entries []rawEntry) ([]Post, string) {
 	return posts, lastID
 }
 
-func toPost(e rawEntry) Post {
+func toPost(e rawEntry, includeRawUI bool) Post {
 	text := e.DisplayTextBody
 	if text == "" {
 		text = e.DisplayText
 	}
-	return Post{
+	p := Post{
 		ID:                e.ID,
 		URL:               e.URL,
 		DetailURL:         e.DetailURL,
@@ -458,6 +464,79 @@ func toPost(e rawEntry) Post {
 		QuotedTweet:       decodeOptionalJSON(e.QuotedTweet),
 		InReplyTo:         decodeOptionalJSON(e.InReplyTo),
 		Badge:             decodeOptionalJSON(e.Badge),
+	}
+	if !includeRawUI {
+		p.DetailURL = ""
+		p.DetailQuoteURL = ""
+		p.ProfileImage = ""
+		p.HashtagURLs = nil
+		p.Badge = nil
+		p.URL = stripTrackingParams(p.URL)
+		p.UserURL = stripTrackingParams(p.UserURL)
+		p.URLs = sanitizeNestedValue(p.URLs)
+		p.MentionURLs = sanitizeNestedValue(p.MentionURLs)
+		p.ReplyMentionURLs = sanitizeNestedValue(p.ReplyMentionURLs)
+		p.Media = sanitizeNestedValue(p.Media)
+		p.QuotedTweet = sanitizeNestedValue(p.QuotedTweet)
+		p.InReplyTo = sanitizeNestedValue(p.InReplyTo)
+	}
+	return p
+}
+
+func stripTrackingParams(raw string) string {
+	parsed, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || parsed.RawQuery == "" {
+		return raw
+	}
+	q := parsed.Query()
+	changed := false
+	for k := range q {
+		if strings.HasPrefix(strings.ToLower(k), "utm_") {
+			q.Del(k)
+			changed = true
+		}
+	}
+	if !changed {
+		return raw
+	}
+	parsed.RawQuery = q.Encode()
+	return parsed.String()
+}
+
+func sanitizeNestedValue(v any) any {
+	switch val := v.(type) {
+	case map[string]any:
+		if val == nil {
+			return nil
+		}
+		out := make(map[string]any, len(val))
+		for k, child := range val {
+			switch k {
+			case "detail_url", "detailUrl", "detail_quote_url", "detailQuoteUrl",
+				"hashtag_urls", "hashtagUrls", "badge",
+				"profile_image", "profileImage",
+				"thumbnailImageUrl", "thumbnail_image_url",
+				"metaImageUrl", "meta_image_url",
+				"display_name_color", "displayNameColor",
+				"user_icon_url", "userIconUrl", "icon_url", "iconUrl":
+				continue
+			}
+			out[k] = sanitizeNestedValue(child)
+		}
+		return out
+	case []any:
+		out := make([]any, 0, len(val))
+		for _, item := range val {
+			out = append(out, sanitizeNestedValue(item))
+		}
+		return out
+	case string:
+		if (strings.HasPrefix(val, "http://") || strings.HasPrefix(val, "https://")) && strings.Contains(val, "utm_") {
+			return stripTrackingParams(val)
+		}
+		return val
+	default:
+		return v
 	}
 }
 
