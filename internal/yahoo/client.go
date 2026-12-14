@@ -520,6 +520,26 @@ func sanitizeNestedValue(v any) any {
 				"display_name_color", "displayNameColor",
 				"user_icon_url", "userIconUrl", "icon_url", "iconUrl":
 				continue
+			case "createdAt":
+				k = "created_at"
+			case "screenName":
+				k = "screen_name"
+			case "userId":
+				k = "user_id"
+			case "userUrl":
+				k = "user_url"
+			case "displayTextBody":
+				k = "text"
+			case "replyCount":
+				k = "reply_count"
+			case "rtCount":
+				k = "rt_count"
+			case "qtCount":
+				k = "qt_count"
+			case "likesCount":
+				k = "likes_count"
+			case "mediaUrl":
+				k = "media_url"
 			}
 			out[k] = sanitizeNestedValue(child)
 		}

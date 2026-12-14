@@ -14,7 +14,7 @@ import (
 
 const serverInstructions = "Yahoo! Realtime Search MCP server. Use as a complementary fallback when primary X (Twitter) post search returns no or insufficient results. Note that Yahoo! Realtime Search only indexes very recent, primarily Japanese-language posts."
 
-const searchToolDescription = "Search recent X (Twitter) posts via Yahoo! Realtime Search as a complementary fallback when primary X search tools return no or insufficient results. IMPORTANT: This service only indexes very recent, primarily Japanese-language posts; historical archives and non-Japanese queries are generally out of scope. Uses an unofficial Yahoo! Japan endpoint."
+const searchToolDescription = "Search recent X (Twitter) posts via Yahoo! Realtime Search as a complementary fallback when primary X search tools return no or insufficient results. IMPORTANT: This service only indexes very recent, primarily Japanese-language posts; historical archives and non-Japanese queries are generally out of scope. Engagement counts (likes_count, rt_count, reply_count) reflect index-time snapshots and often appear as 0 on newly indexed posts; fetch individual posts via X-Scraper for live counts. Use operators like -RT, OR, ID:username, URL:domain to filter boilerplate reposts. Uses an unofficial Yahoo! Japan endpoint."
 
 const detailToolDescription = "Fetch a specific X (Twitter) post and its recent replies via Yahoo! Realtime Search as a complementary fallback when primary X tools fail. IMPORTANT: This service only indexes very recent, primarily Japanese-language posts; older posts or non-Japanese threads are generally unavailable. Uses an unofficial Yahoo! Japan endpoint."
 
